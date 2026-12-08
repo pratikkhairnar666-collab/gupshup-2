@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gupshup</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f4f1ff;--card:#fff;--tx:#1d1a33;--mut:#7a7694;--p1:#7c3aed;--p2:#06b6d4;--you:#ece8fb;--bd:#e3def7}
+@media(prefers-color-scheme:dark){:root{--bg:#14112a;--card:#1f1b3d;--tx:#f1eeff;--mut:#9a95bd;--you:#2c2751;--bd:#2f2a55}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#app{max-width:620px;margin:0 auto;padding:0 12px 84px}
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 4px}
+.logo{font-size:24px;font-weight:800;background:linear-gradient(90deg,var(--p1),var(--p2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.av{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;flex:none;background:linear-gradient(135deg,var(--p1),var(--p2))}
+.av.ring{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--p2);cursor:pointer}
+#stories{display:flex;gap:12px;overflow-x:auto;padding:4px 2px 12px}
+.st{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;color:var(--mut);min-width:56px;cursor:pointer}
+.add{background:var(--card);color:var(--p1);font-size:22px;border:2px dashed var(--p1)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:20px;padding:14px;margin-bottom:14px}
+.row{display:flex;align-items:center;gap:10px}
+.mut{color:var(--mut);font-size:12px}
+.media{width:100%;max-height:420px;object-fit:cover;border-radius:14px;margin-top:10px;background:#000}
+.acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+button{font:inherit;cursor:pointer;border:0;border-radius:999px;padding:8px 14px;background:var(--you);color:var(--tx)}
+button.on{background:#ffe0ec;color:#d6246e}
+button.pri{background:linear-gradient(90deg,var(--p1),var(--p2));color:#fff;font-weight:600}
+input,textarea{font:inherit;width:100%;border:1px solid var(--bd);background:var(--bg);color:var(--tx);border-radius:14px;padding:10px 12px;margin-bottom:8px}
+.cm{margin:8px 0 0;padding:8px 10px;background:var(--bg);border-radius:12px;font-size:14px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:6px;padding:10px;background:var(--card);border-top:1px solid var(--bd)}
+nav button{flex:1;max-width:150px;background:transparent}
+nav button.act{background:linear-gradient(90deg,var(--p1),var(--p2));color:#fff}
+.chat{display:flex;flex-direction:column;height:calc(100vh - 230px);min-height:300px}
+.msgs{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:6px 2px}
+.b{max-width:78%;padding:9px 13px;border-radius:18px;background:var(--you);align-self:flex-start;word-wrap:break-word}
+.b.me{background:var(--p1);color:#fff;align-self:flex-end}
+.b small{display:block;opacity:.65;font-size:10px}
+.ov{position:fixed;inset:0;background:#000d;display:grid;place-items:center;z-index:9;padding:20px}
+.ov .box{max-width:420px;width:100%;text-align:center;color:#fff}
+.ov img,.ov video{max-width:100%;max-height:70vh;border-radius:16px}
+.ov.login{background:var(--bg)}.ov.login .box{color:var(--tx)}
+.bar{height:3px;background:#fff4;border-radius:3px;margin-bottom:10px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#fff;transition:width 5s linear}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#222;color:#fff;padding:8px 16px;border-radius:99px;display:none;z-index:99}
+</style>
+</head>
+<body>
+<div id="app">
+<header><span class="logo">Gupshup 💬</span><span><span id="who" class="mut"></span> <button id="out" style="display:none">Logout</button></span></header>
+<div id="stories"></div>
+<main id="main"></main>
+</div>
+<nav><button data-t="feed" class="act">🏠 Feed</button><button data-t="chats">💬 Chats</button><button data-t="post">➕ Post</button></nav>
+<div id="toast"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+/* ====== 1) APNI FIREBASE CONFIG YAHAN PASTE KARO ====== */
+const firebaseConfig={apiKey:"AIzaSyABpPdQeYBM79PoEJtZzUKl10BjhIym8v0",authDomain:"gupshup-a2a3c.firebaseapp.com",projectId:"gupshup-a2a3c",appId:"1:956972613998:web:552311d67cb847d232017f"};
+/* ====== 2) VIDEO KE LIYE (optional, free): Cloudinary cloud name + unsigned upload preset ====== */
+const CLOUD_NAME="",UPLOAD_PRESET="";
+
+firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth(),db=firebase.firestore();
+let me=null,users=[],posts=[],likes=[],cmts=[],stories=[],msgs=[],tab='feed',peer=null,unsubs=[];
+const $=s=>document.querySelector(s);
+const el=(t,p={},...c)=>{const e=document.createElement(t);for(const k in p){if(k==='class')e.className=p[k];else if(k.startsWith('on'))e[k]=p[k];else e.setAttribute(k,p[k])}c.flat().forEach(x=>{if(x===false||x==null)return;e.append(x.nodeType?x:document.createTextNode(String(x)))});return e};
+const nm=u=>(users.find(x=>x.uid===u)||{}).name||'Someone';
+const av=(u,cls='')=>el('div',{class:'av '+cls},(nm(u)[0]||'?').toUpperCase());
+const ago=t=>{const s=(Date.now()-t)/1e3;return s<60?'now':s<3600?Math.floor(s/60)+'m':s<86400?Math.floor(s/3600)+'h':Math.floor(s/86400)+'d'};
+const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',2500)};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const pair=(a,b)=>[a,b].sort().join('_');
+
+/* ---------- LOGIN ---------- */
+function loginScreen(){
+  let signup=false;const ov=el('div',{class:'ov login'}),box=el('div',{class:'box card'});
+  const name=el('input',{placeholder:'Your name',style:'display:none'}),mail=el('input',{type:'email',placeholder:'Email'}),pw=el('input',{type:'password',placeholder:'Password (min 6)'});
+  const go=el('button',{class:'pri',style:'width:100%;margin-bottom:8px'},'Login'),sw=el('div',{class:'mut',style:'cursor:pointer;margin:8px 0'},'New here? Create account');
+  sw.onclick=()=>{signup=!signup;name.style.display=signup?'block':'none';go.textContent=signup?'Sign up':'Login';sw.textContent=signup?'Already have account? Login':'New here? Create account'};
+  go.onclick=async()=>{try{if(signup){if(!name.value.trim())return toast('Name likho');const c=await auth.createUserWithEmailAndPassword(mail.value,pw.value);await c.user.updateProfile({displayName:name.value.trim()});await db.doc('users/'+c.user.uid).set({uid:c.user.uid,name:name.value.trim()},{merge:true})}else await auth.signInWithEmailAndPassword(mail.value,pw.value)}catch(e){toast(e.message.replace('Firebase: ',''))}};
+  const g=el('button',{style:'width:100%'},'Continue with Google');
+  g.onclick=()=>auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>toast(e.message));
+  box.append(el('h2',{class:'logo'},'Gupshup 💬'),name,mail,pw,go,g,sw);ov.append(box);document.body.append(ov);return ov}
+let loginEl=null;
+auth.onAuthStateChanged(async u=>{
+  unsubs.forEach(f=>f());unsubs=[];
+  if(!u){me=null;$('#out').style.display='none';$('#main').replaceChildren();$('#stories').replaceChildren();$('#who').textContent='';if(!loginEl||!loginEl.isConnected)loginEl=loginScreen();return}
+  me=u.uid;if(loginEl)loginEl.remove();$('#out').style.display='';
+  await db.doc('users/'+me).set({uid:me,name:u.displayName||(u.email||'User').split('@')[0]},{merge:true});
+  const s=(q,fn)=>unsubs.push(q.onSnapshot(x=>{fn(x.docs.map(d=>d.data()));draw()},e=>console.error(e)));
+  s(db.collection('users'),a=>users=a);s(db.collection('posts'),a=>posts=a);s(db.collection('likes'),a=>likes=a);
+  s(db.collection('comments'),a=>cmts=a);s(db.collection('stories'),a=>stories=a);
+  s(db.collection('messages').where('members','array-contains',me),a=>{msgs=a;drawMsgs()});
+  draw()});
+$('#out').onclick=()=>auth.signOut();
+
+/* ---------- MEDIA ---------- */
+function img(file,max=640){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>{const k=Math.min(1,max/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.65))};i.onerror=no;i.src=r.result};r.onerror=no;r.readAsDataURL(file)})}
+async function media(file){
+  if(file.type.startsWith('video')){
+    if(!CLOUD_NAME)return toast('Video ke liye Cloudinary set karo (code ke top me)'),null;
+    const fd=new FormData();fd.append('file',file);fd.append('upload_preset',UPLOAD_PRESET);
+    const r=await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/video/upload`,{method:'POST',body:fd}),j=await r.json();
+    if(!j.secure_url)throw new Error('upload failed');return{type:'video',src:j.secure_url}}
+  return{type:'image',src:await img(file)}}
+const mediaEl=m=>!m?null:m.type==='video'?el('video',{class:'media',src:m.src,controls:''}):el('img',{class:'media',src:m.src,alt:''});
+
+/* ---------- STORIES ---------- */
+function drawStories(){const box=$('#stories');box.replaceChildren();if(!me)return;
+  box.append(el('div',{class:'st',onclick:addStory},el('div',{class:'av add'},'+'),'Your story'));
+  const fresh=stories.filter(s=>Date.now()-s.ts<864e5).sort((a,b)=>b.ts-a.ts),seen=new Set();
+  fresh.forEach(s=>{if(seen.has(s.uid))return;seen.add(s.uid);box.append(el('div',{class:'st',onclick:()=>viewStory(fresh.filter(x=>x.uid===s.uid).reverse())},av(s.uid,'ring'),s.uid===me?'You':nm(s.uid).split(' ')[0]))})}
+function addStory(){const f=el('input',{type:'file',accept:'image/*,video/*'});f.onchange=async()=>{if(!f.files[0])return;const t=prompt('Caption (optional)')||'';try{const m=await media(f.files[0]);if(!m)return;const id=uid();await db.doc('stories/'+id).set({id,uid:me,media:m,text:t,ts:Date.now()});toast('Story added ✨')}catch(e){toast('Failed: '+e.message)}};f.click()}
+function viewStory(list,i=0){if(i>=list.length)return;const s=list[i],ov=el('div',{class:'ov'}),bar=el('i');let tm;
+  const close=()=>{clearTimeout(tm);ov.remove()};
+  ov.append(el('div',{class:'box'},el('div',{class:'bar'},bar),el('div',{style:'margin-bottom:8px'},nm(s.uid)+' · '+ago(s.ts)),s.media.type==='video'?el('video',{src:s.media.src,autoplay:'',playsinline:''}):el('img',{src:s.media.src,alt:''}),el('p',{},s.text)));
+  ov.onclick=()=>{close();viewStory(list,i+1)};document.body.append(ov);requestAnimationFrame(()=>bar.style.width='100%');tm=setTimeout(()=>{close();viewStory(list,i+1)},5000)}
+
+/* ---------- FEED ---------- */
+function postCard(p){
+  const L=likes.filter(l=>l.post===p.id),C=cmts.filter(c=>c.post===p.id).sort((a,b)=>a.ts-b.ts),liked=L.some(l=>l.uid===me);
+  const inp=el('input',{placeholder:'Write a comment…',maxlength:'300',style:'margin:0'});
+  const send=async()=>{const t=inp.value.trim();if(!t)return;inp.value='';const id=uid();await db.doc('comments/'+id).set({id,post:p.id,uid:me,text:t,ts:Date.now()})};
+  inp.onkeydown=e=>{if(e.key==='Enter')send()};
+  return el('div',{class:'card'},
+    el('div',{class:'row'},av(p.uid),el('div',{},el('b',{},nm(p.uid)),el('div',{class:'mut'},ago(p.ts))),p.uid===me&&el('button',{style:'margin-left:auto',onclick:async()=>{if(confirm('Delete post?'))await db.doc('posts/'+p.id).delete()}},'🗑')),
+    p.text&&el('p',{},p.text),mediaEl(p.media),
+    el('div',{class:'acts'},
+      el('button',{class:liked?'on':'',onclick:async()=>{const r=db.doc('likes/'+p.id+'_'+me);liked?await r.delete():await r.set({id:p.id+'_'+me,post:p.id,uid:me})}},(liked?'❤️ ':'🤍 ')+L.length),
+      el('button',{onclick:()=>share(p)},'🔗 Share')),
+    C.map(c=>el('div',{class:'cm'},el('b',{},nm(c.uid)+' '),c.text)),
+    el('div',{style:'display:flex;gap:8px;margin-top:10px'},inp,el('button',{class:'pri',onclick:send},'Send')))}
+async function share(p){const t=nm(p.uid)+' on Gupshup: '+(p.text||'(photo/video post)');
+  try{if(navigator.share)await navigator.share({title:'Gupshup',text:t,url:location.href});else{await navigator.clipboard.writeText(t+' '+location.href);toast('Copied 📋')}}catch(e){}}
+function drawFeed(m){const l=[...posts].sort((a,b)=>b.ts-a.ts);m.append(...(l.length?l.map(postCard):[el('div',{class:'card mut'},'No posts yet. Be the first! ➕')]))}
+
+/* ---------- POST ---------- */
+function drawPost(m){let file=null;const t=el('textarea',{rows:'4',placeholder:"What's on your mind?",maxlength:'500'}),fl=el('div',{class:'mut'},'No file chosen'),f=el('input',{type:'file',accept:'image/*,video/*',style:'display:none'});
+  f.onchange=()=>{file=f.files[0];fl.textContent=file?file.name:'No file chosen'};
+  const go=el('button',{class:'pri',onclick:async()=>{if(!t.value.trim()&&!file)return toast('Kuch likho ya file chuno');go.disabled=true;
+    try{const md=file?await media(file):null;if(file&&!md){go.disabled=false;return}const id=uid();await db.doc('posts/'+id).set({id,uid:me,text:t.value.trim(),media:md,ts:Date.now()});tab='feed';draw();toast('Posted 🎉')}catch(e){toast('Failed: '+e.message);go.disabled=false}}},'Post');
+  m.append(el('div',{class:'card'},el('h3',{style:'margin-top:0'},'New post'),t,el('div',{class:'acts'},el('button',{onclick:()=>f.click()},'📷 Photo / 🎬 Video'),f),fl,el('div',{style:'margin-top:12px'},go)))}
+
+/* ---------- CHATS ---------- */
+function drawChats(m){if(peer)return drawChat(m);
+  const o=users.filter(u=>u.uid!==me);
+  m.append(el('div',{class:'card'},el('h3',{style:'margin-top:0'},'Messages'),o.length?o.map(u=>{const x=msgs.filter(g=>g.pair===pair(me,u.uid)).sort((a,b)=>b.ts-a.ts)[0];return el('div',{class:'row',style:'padding:8px 0;cursor:pointer',onclick:()=>{peer=u.uid;draw()}},av(u.uid),el('div',{},el('b',{},nm(u.uid)),x&&el('div',{class:'mut'},(x.from===me?'You: ':'')+x.text.slice(0,40))),x&&el('span',{class:'mut',style:'margin-left:auto'},ago(x.ts)))}):el('div',{class:'mut'},'Abhi koi aur user nahi hai. Link doston ko bhejo!')))}
+function drawChat(m){const inp=el('input',{placeholder:'Type a message…',maxlength:'500',style:'margin:0'});
+  const send=async()=>{const t=inp.value.trim();if(!t)return;inp.value='';const id=uid();await db.doc('messages/'+id).set({id,pair:pair(me,peer),members:[me,peer],from:me,to:peer,text:t,ts:Date.now()})};
+  inp.onkeydown=e=>{if(e.key==='Enter')send()};
+  m.append(el('div',{class:'card chat'},el('div',{class:'row'},el('button',{onclick:()=>{peer=null;draw()}},'←'),av(peer),el('b',{},nm(peer))),el('div',{class:'msgs',id:'msgs'}),el('div',{style:'display:flex;gap:8px'},inp,el('button',{class:'pri',onclick:send},'➤'))));drawMsgs()}
+function drawMsgs(){const b=$('#msgs');if(!b||!peer)return;b.replaceChildren(...msgs.filter(g=>g.pair===pair(me,peer)).sort((a,c)=>a.ts-c.ts).map(g=>el('div',{class:'b'+(g.from===me?' me':'')},g.text,el('small',{},ago(g.ts)))));b.scrollTop=b.scrollHeight}
+
+/* ---------- CORE ---------- */
+function draw(){if(!me)return;drawStories();$('#who').textContent=nm(me).split(' ')[0];
+  const a=document.activeElement;if(a&&/INPUT|TEXTAREA/.test(a.tagName)&&a.closest('#main')){if(tab==='chats')drawMsgs();return}
+  const m=$('#main');m.replaceChildren();({feed:drawFeed,post:drawPost,chats:drawChats})[tab](m)}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;peer=null;document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('act',x===b));draw()});
+</script>
+</body>
+</html>
